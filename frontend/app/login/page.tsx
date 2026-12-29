@@ -1,3 +1,4 @@
+import { safeReturnTo } from '@/lib/safeReturnTo'
 import { redirect } from 'next/navigation'
 import { getMe } from '@/api/server'
 import { LoginPage } from '@/containers/page/auth/login'
@@ -11,7 +12,7 @@ const ERRORS: Record<string, string> = {
 // ?returnTo= หน้าที่จะกลับไปหลังล็อกอิน · ?error= มาจาก callback ของ backend
 export default async function Page({ searchParams }: { searchParams: Promise<{ returnTo?: string; error?: string }> }) {
     const { returnTo, error } = await searchParams
-    const target = returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : '/'
+    const target = safeReturnTo(returnTo)
     if (await getMe()) redirect(target)
     return <LoginPage returnTo={target} error={error ? ERRORS[error] ?? 'เข้าสู่ระบบไม่สำเร็จ ลองใหม่อีกครั้ง' : null} />
 }
