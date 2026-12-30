@@ -23,6 +23,7 @@ export function useDebouncedField(
 
     // ค่าจากข้างนอกเปลี่ยนเอง (store rehydrate, reset ฟอร์ม) ให้ดึงกลับมาที่ draft
     useEffect(() => {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- ตั้งใจ sync จากค่าข้างนอก
         setDraft(value)
     }, [value])
 
