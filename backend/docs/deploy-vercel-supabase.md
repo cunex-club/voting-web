@@ -61,6 +61,7 @@ New Project → import repo เดิม → **Root Directory = `frontend`** (Ne
 | env | ค่า |
 |---|---|
 | `BACKEND_URL` | URL ของโปรเจกต์ API เช่น `https://cunex-poll-api.vercel.app` |
+| `STORAGE_ORIGIN` | โดเมนที่เก็บรูป เช่น `https://<ref>.supabase.co` · CSP อนุญาตให้โหลดและอัปโหลดรูปกับโดเมนนี้เท่านั้น ไม่ตั้ง = ยอมรับ `https:` ทุกโดเมน (รูปไม่พัง แต่กันได้น้อยกว่า) |
 
 ถ้าเปลี่ยน `BACKEND_URL` ต้อง redeploy เพราะ rewrite ถูกฝังตอน build
 

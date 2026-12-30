@@ -6,6 +6,7 @@ import { LoginPage } from '@/containers/page/auth/login'
 const ERRORS: Record<string, string> = {
     token_expired: 'เซสชันจาก CUNEX หมดอายุ กรุณาเข้าสู่ระบบใหม่',
     cunex_unavailable: 'เชื่อมต่อ CUNEX ไม่ได้ในขณะนี้ ลองใหม่อีกครั้ง',
+    too_many_logins: 'เข้าสู่ระบบถี่เกินไป รอประมาณ 5 นาทีแล้วลองใหม่',
     cunex_login_unavailable: 'ตอนนี้เข้าสู่ระบบได้จากเมนู CU Poll ในแอป CUNEX เท่านั้น',
 }
 

@@ -14,6 +14,7 @@ import { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { AppError } from '../../common/errors.js';
+import { RateLimiter } from '../../common/rate-limiter.js';
 import type { Env } from '../../config/env.js';
 import {
   type Me,
@@ -56,6 +57,7 @@ export class AuthController {
     private readonly cunex: CunexClient,
     private readonly sessions: SessionService,
     private readonly users: UsersRepository,
+    private readonly limiter: RateLimiter,
     config: ConfigService<Env, true>,
   ) {
     this.appOrigin = new URL(config.get('APP_ORIGIN')).origin;
@@ -109,11 +111,16 @@ export class AuthController {
     try {
       if (!query.token) throw new AppError('CUNEX_TOKEN_INVALID', 401);
       profile = await this.cunex.getProfile(query.token);
+      // Per account, so it only counts tokens CUNEX accepted.
+      await this.limiter.hit(`login:${profile.userId}`, 10, 5 * 60);
     } catch (err) {
+      const code = err instanceof AppError ? err.code : undefined;
       const reason =
-        err instanceof AppError && err.code === 'CUNEX_TOKEN_INVALID'
+        code === 'CUNEX_TOKEN_INVALID'
           ? 'token_expired'
-          : 'cunex_unavailable';
+          : code === 'RATE_LIMITED'
+            ? 'too_many_logins'
+            : 'cunex_unavailable';
       return res.redirect(302, `${this.appOrigin}/login?error=${reason}`);
     }
 
