@@ -10,6 +10,10 @@ export function makeApi(req: Requester) {
         // §1 Auth & session (หน้า login ใช้ลิงก์ใน authUrls แทน เพราะเป็นการ redirect ทั้งหน้า)
         auth: {
             logout: () => req<void>('/auth/logout', { method: 'POST' }),
+            // เปิดลิงก์ ?token= ของอีกบัญชีตอน login อยู่: บัญชีที่รอยืนยัน / สลับ / ใช้บัญชีเดิม (หน้า /login/switch)
+            pendingSwitch: () => req<Me>('/auth/switch'),
+            confirmSwitch: () => req<Me>('/auth/switch', { method: 'POST' }),
+            cancelSwitch: () => req<void>('/auth/switch', { method: 'DELETE' }),
             devLogin: (role: 'user' | 'admin') => req<Me>('/auth/dev/login', { method: 'POST', body: { role } }),
         },
         me: () => req<Me>('/me'),

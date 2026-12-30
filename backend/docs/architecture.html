@@ -165,7 +165,7 @@
       <div class="item"><span class="n">3</span><div><b>เจ้าของโพลไม่รู้ว่าใครตอบอะไร</b>ballot ไม่มี user_id มีแค่ HMAC key ซึ่งยังกันโหวตซ้ำและแก้คำตอบได้</div></div>
       <div class="item"><span class="n">4</span><div><b>Cloud-agnostic</b>ใช้แค่ container, Postgres, Redis และ S3 ย้ายไป cloud ใดหรือ on-prem ของจุฬาฯ ก็ได้</div></div>
       <div class="item"><span class="n">5</span><div><b>รองรับช่วงคนเข้าพร้อมกัน</b>โหวตประมาณ 200 req/s ดูผลมากกว่า 1,000 req/s (ตอบจาก cache) ไม่ต้องใช้ microservices</div></div>
-      <div class="item"><span class="n">6</span><div><b>ต้องแก้ดีไซน์ 2 จุด</b>เปลี่ยน "สาขา" เป็น "ปีเข้า" · ป๊อปอัปบัญชีทดลองเปิดได้เฉพาะ dev/staging</div></div>
+      <div class="item"><span class="n">6</span><div><b>ต้องแก้ดีไซน์ 2 จุด</b>เปลี่ยน "สาขา" เป็น "ปีเข้า" · ป๊อปอัปบัญชีทดลองเปิดได้เฉพาะเครื่อง dev</div></div>
     </div>
     <div class="cover-toc">
       <div><span>01</span>บริบทและขอบเขต</div>
@@ -469,7 +469,7 @@
   <div class="grid3">
     <div class="card"><div class="k">สิทธิ์</div><h4>ใครเห็นผลเมื่อไหร่</h4><p>เจ้าของโพลเห็นได้ตลอด · ผู้ตอบเห็นได้ทันทีถ้าเปิดแสดงผลเรียลไทม์ ถ้าไม่เปิดต้องรอโพลปิด</p></div>
     <div class="card"><div class="k">Cache</div><h4>Redis 3 วินาที</h4><p>ถ้าไม่มีใน cache ค่อยรัน <code>GROUP BY</code> และคนที่ขอพร้อมกันรอผลจาก query เดียวกัน ผลคือ 5,000 คนทำให้ DB ถูก query แค่ประมาณ 1 ครั้งทุก 3 วินาที</p></div>
-    <div class="card"><div class="k">Privacy</div><h4>k-anonymity</h4><p>ผลแยกตามคณะหรือปี ถ้ากลุ่มไหนมีคนตอบน้อยกว่า k คนจะไม่แสดง</p></div>
+    <div class="card"><div class="k">Privacy</div><h4>k-anonymity</h4><p>ผลแยกตามคณะหรือปี ถ้ากลุ่มไหนมีคนตอบน้อยกว่า k คนจะถูกรวมเป็นกลุ่ม "อื่นๆ" ที่มีอย่างน้อย k คนเสมอ</p></div>
   </div>
 
   <div class="flow-title"><span class="tag">E</span><h3>ปิดโพล</h3></div>
@@ -563,7 +563,7 @@
 
   <div class="grid2">
     <div class="card" style="border-color:#e8c78a; background:var(--amber-50)"><div class="k" style="color:var(--amber-d)">ต้องแก้ดีไซน์</div>
-      <p style="color:var(--amber-d)">• "เฉพาะคณะ/<b>สาขา</b>" → "เฉพาะคณะ/<b>ปีเข้า</b>" เพราะ CUNEX ไม่ส่งข้อมูลสาขา<br>• ป๊อปอัป "เลือกบัญชีทดลอง" เปิดได้เฉพาะ dev/staging</p></div>
+      <p style="color:var(--amber-d)">• "เฉพาะคณะ/<b>สาขา</b>" → "เฉพาะคณะ/<b>ปีเข้า</b>" เพราะ CUNEX ไม่ส่งข้อมูลสาขา<br>• ป๊อปอัป "เลือกบัญชีทดลอง" เปิดได้เฉพาะเครื่อง dev</p></div>
     <div class="card sand"><div class="k">สมมติฐาน (ยังไม่ได้ยืนยัน)</div>
       <p>• ระบบเป็นเว็บแยกที่เข้าได้ทั้งจาก CUNEX และเปิดตรง "หน้ารวม" หมายถึงหน้ารวมโพลในเว็บเรา<br>• ตัวเลขโหลดในหัวข้อ 01 เป็นค่าประมาณ</p></div>
   </div>

@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -28,6 +29,11 @@ import { SESSION_COOKIE, SessionService } from './session.service.js';
 // Remembers returnTo across the round trip through the CUNEX login page.
 const RETURN_TO_COOKIE = 'return_to';
 
+// A CUNEX login for a different account than the one in this browser waits here
+// until the user confirms it on the web app's /login/switch page.
+const PENDING_COOKIE = 'pending_sid';
+const PENDING_SECONDS = 10 * 60;
+
 const loginQuery = z.object({
   returnTo: z.string().optional(),
   mockUser: z.string().optional(),
@@ -44,7 +50,7 @@ const devLoginBody = z.object({ role: z.enum(['user', 'admin']) });
 export class AuthController {
   private readonly appOrigin: string;
   private readonly bootstrapAdmins: Set<string>;
-  private readonly isProduction: boolean;
+  private readonly devLoginEnabled: boolean;
 
   constructor(
     private readonly cunex: CunexClient,
@@ -54,7 +60,11 @@ export class AuthController {
   ) {
     this.appOrigin = new URL(config.get('APP_ORIGIN')).origin;
     this.bootstrapAdmins = new Set(config.get('ADMIN_BOOTSTRAP_CUNEX_IDS'));
-    this.isProduction = config.get('APP_ENV') === 'production';
+    // Anyone can become admin through it, so it needs both: a local environment
+    // and the fake CUNEX.
+    this.devLoginEnabled =
+      ['development', 'test'].includes(config.get('APP_ENV')) &&
+      config.get('CUNEX_MODE') === 'mock';
   }
 
   @Public()
@@ -111,18 +121,70 @@ export class AuthController {
       profile,
       this.bootstrapAdmins.has(profile.userId),
     );
+
+    // Anyone can send a link carrying their own token. Never swap the account
+    // of someone who is logged in without asking them first.
+    const current = await this.sessions.userFor(
+      req.cookies?.[SESSION_COOKIE] as string | undefined,
+    );
+    if (current && current.id !== user.id) {
+      const pending = await this.sessions.create(user.id, PENDING_SECONDS);
+      res.cookie(
+        PENDING_COOKIE,
+        pending,
+        this.sessions.cookieOptions(PENDING_SECONDS),
+      );
+      return res.redirect(
+        302,
+        `${this.appOrigin}/login/switch?returnTo=${encodeURIComponent(returnTo)}`,
+      );
+    }
+
     await this.startSession(res, user);
     res.redirect(302, `${this.appOrigin}${returnTo}`);
   }
 
-  /** "เลือกบัญชีทดลอง" popup: log in as a fixture user. Never in production. */
+  /** The account waiting to replace the current one, for /login/switch. */
+  @Public()
+  @Get('auth/switch')
+  async pendingSwitch(@Req() req: Request): Promise<Me> {
+    return this.getMe(await this.pendingUser(req));
+  }
+
+  /** "สลับบัญชี": end the current session and start the waiting one. */
+  @Public()
+  @Post('auth/switch')
+  @HttpCode(HttpStatus.OK)
+  async confirmSwitch(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<Me> {
+    const user = await this.pendingUser(req);
+    await this.sessions.destroy(req.cookies?.[SESSION_COOKIE] as string);
+    await this.dropPending(req, res);
+    await this.startSession(res, user);
+    return this.getMe(user);
+  }
+
+  /** "ใช้บัญชีเดิมต่อ": forget the waiting account. */
+  @Public()
+  @Delete('auth/switch')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async cancelSwitch(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    await this.dropPending(req, res);
+  }
+
+  /** "เลือกบัญชีทดลอง" popup: log in as a fixture user. Local only. */
   @Public()
   @Post('auth/dev/login')
   async devLogin(
     @Body({ schema: devLoginBody }) body: z.infer<typeof devLoginBody>,
     @Res({ passthrough: true }) res: Response,
   ): Promise<Me> {
-    if (this.isProduction) {
+    if (!this.devLoginEnabled) {
       throw new AppError('NOT_FOUND', HttpStatus.NOT_FOUND, 'Not found');
     }
     const fixture =
@@ -142,12 +204,32 @@ export class AuthController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     await this.sessions.destroy(req.cookies?.[SESSION_COOKIE] as string);
+    await this.dropPending(req, res);
     res.clearCookie(SESSION_COOKIE, { path: '/' });
   }
 
   @Get('me')
   me(@CurrentUser() user: User): Promise<Me> {
     return this.getMe(user);
+  }
+
+  private async pendingUser(req: Request): Promise<User> {
+    const user = await this.sessions.userFor(
+      req.cookies?.[PENDING_COOKIE] as string | undefined,
+    );
+    if (!user) {
+      throw new AppError(
+        'NO_PENDING_SWITCH',
+        HttpStatus.NOT_FOUND,
+        'No account is waiting to be switched to',
+      );
+    }
+    return user;
+  }
+
+  private async dropPending(req: Request, res: Response) {
+    await this.sessions.destroy(req.cookies?.[PENDING_COOKIE] as string);
+    res.clearCookie(PENDING_COOKIE, { path: '/' });
   }
 
   private async startSession(res: Response, user: User) {

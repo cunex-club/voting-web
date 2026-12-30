@@ -91,7 +91,8 @@ Gateway ที่ใช้งานได้จริง: `https://culab-svc.azu
 | GET | `/auth/cunex/login` | ทุกคน | พาไปหน้า login ของ CUNEX |
 | GET | `/auth/cunex/callback?token=` | ทุกคน | แลก token กับ `/profile` สร้าง session แล้ว redirect ไป URL ที่ไม่มี token |
 | POST | `/auth/logout` | คนที่ login | ออกจากระบบ |
-| POST | `/auth/dev/login` | เฉพาะ dev/staging | ป็อปอัป "เลือกบัญชีทดลอง" |
+| GET / POST / DELETE | `/auth/switch` | คนที่เปิดลิงก์ของอีกบัญชี | ดูบัญชีที่รอ / สลับบัญชี / ใช้บัญชีเดิมต่อ |
+| POST | `/auth/dev/login` | เฉพาะเครื่อง dev (CUNEX จำลอง) | ป็อปอัป "เลือกบัญชีทดลอง" |
 | GET | `/me` | คนที่ login | ข้อมูลตัวเอง (role, คณะ, ปีเข้า) |
 
 ### ดูโพล

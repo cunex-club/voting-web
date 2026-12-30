@@ -32,7 +32,7 @@ export class SessionService {
     );
   }
 
-  async create(userId: string): Promise<string> {
+  async create(userId: string, ttlSeconds = this.ttlSeconds): Promise<string> {
     const id = randomBytes(32).toString('base64url');
     const now = new Date();
     await this.db.transaction().execute(async (tx) => {
@@ -48,7 +48,7 @@ export class SessionService {
         .values({
           idHash: hashOf(id),
           userId,
-          expiresAt: new Date(now.getTime() + this.ttlSeconds * 1000),
+          expiresAt: new Date(now.getTime() + ttlSeconds * 1000),
         })
         .execute();
     });
@@ -75,13 +75,13 @@ export class SessionService {
       .execute();
   }
 
-  cookieOptions(): CookieOptions {
+  cookieOptions(ttlSeconds = this.ttlSeconds): CookieOptions {
     return {
       httpOnly: true,
       secure: this.secureCookie,
       sameSite: 'lax',
       path: '/',
-      maxAge: this.ttlSeconds * 1000,
+      maxAge: ttlSeconds * 1000,
     };
   }
 }

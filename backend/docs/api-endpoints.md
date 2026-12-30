@@ -24,9 +24,12 @@ Roles: **anon** (no session) · **user** (any login) · **verified** (logged in 
 | Method | Path | Who | Purpose |
 |---|---|---|---|
 | GET | `/auth/cunex/login?returnTo=` | anon | 302 to the CUNEX "login with CUNEX" page. |
-| GET | `/auth/cunex/callback?token=&returnTo=` | anon | Exchange CUNEX token via `/profile`, upsert user + faculty, create session, **302 to `returnTo` without the token**. Also the entry URL CUNEX opens from its menu, notifications and UniversalLinks. |
+| GET | `/auth/cunex/callback?token=&returnTo=` | anon | Exchange CUNEX token via `/profile`, upsert user + faculty, create session, **302 to `returnTo` without the token**. Also the entry URL CUNEX opens from its menu, notifications and UniversalLinks. If the browser is already logged in as **someone else**, nothing changes yet: 302 to `/login/switch?returnTo=` on the web app, which asks first. |
+| GET | `/auth/switch` | anon + `pending_sid` cookie | The account waiting for that answer (`Me`). `404 NO_PENDING_SWITCH` after 10 minutes or once answered. |
+| POST | `/auth/switch` | anon + `pending_sid` cookie | Switch: ends the current session, starts the waiting one → `Me`. |
+| DELETE | `/auth/switch` | anon + `pending_sid` cookie | Keep the current account → `204`. |
 | POST | `/auth/logout` | user | Delete session → `204`. |
-| POST | `/auth/dev/login` | anon | `{ role: "user" \| "admin" }` → test accounts popup. **Only mounted when `APP_ENV != production`.** |
+| POST | `/auth/dev/login` | anon | `{ role: "user" \| "admin" }` → test accounts popup. **`404` unless `APP_ENV` is `development` or `test` and `CUNEX_MODE=mock`.** |
 | GET | `/me` | user | `Me` |
 
 `returnTo` must be a relative path (`/polls/…`); anything else falls back to `/`.
@@ -220,7 +223,7 @@ Omitted or empty answers count as unanswered. The poll row is locked while a bal
 | Method | Path | Who | Purpose |
 |---|---|---|---|
 | GET | `/polls/:pollId/results?breakdown=none\|faculty\|year` | owner, admin, or voter when allowed* | Counts per option + total ballots. 3 s Redis cache (one DB query per poll per replica at a time), `ETag` → `304`. `403 RESULTS_HIDDEN` when not allowed. `breakdown` is owner/admin only. |
-| GET | `/polls/:pollId/results/text?elementId=&cursor=&limit=` | owner, admin | Free-text answers for one question, as `{ text }` only: no ballot id, no time, order unrelated to submit time. |
+| GET | `/polls/:pollId/results/text?elementId=&cursor=&limit=` | owner, admin | Free-text answers for one question, as `{ text }` only: no ballot id, no time. The order is random but fixed per question, so one person's answers can't be matched across questions. |
 | GET | `/polls/:pollId/results/responses?cursor=&limit=` | owner, admin | Identify-sender polls only: `{ items: [{ code, submittedAt, answers }], nextCursor }`, oldest first. `code` is null for accounts without a student/staff id. `409 SENDER_NOT_IDENTIFIED` for other polls. |
 | GET | `/polls/:pollId/results/responses.csv` | owner, admin | The same as a CSV download (UTF-8 with BOM for Excel): `รหัส, เวลาที่ส่ง`, then one column per question; choices by label, joined with ` \| `. Cells starting with `= + - @` are prefixed with `'`. |
 
@@ -245,7 +248,7 @@ question (1 decimal); `weight` = count ÷ the top option's count, for sizing bar
     "groups": [
       { "group": "21", "total": 300,
         "elements": [{ "elementId": "uuid", "options": [{ "optionId": "uuid", "count": 180 }] }] },
-      { "group": "other", "hidden": true } ] } }
+      { "group": "other", "total": 9, "elements": [ /* … */ ] } ] } }
 ```
 
 ```jsonc
@@ -257,8 +260,9 @@ question (1 decimal); `weight` = count ÷ the top option's count, for sizing bar
 ```
 
 Groups with fewer than `RESULTS_MIN_GROUP_SIZE` (default 5) ballots are merged into `other`;
-if `other` is still below that, it is returned as `hidden` with no numbers. Ballots from
-accounts without a faculty/year (some staff) fall in group `unknown`.
+if `other` is still below that, the smallest remaining group joins it, so the totals minus the
+shown groups never single out fewer than that. A poll with too few ballots overall returns only
+`{ "group": "other", "hidden": true }`. Ballots from accounts without a faculty/year (some staff) fall in group `unknown`.
 
 ## 8. Admin
 
@@ -274,7 +278,9 @@ accounts without a faculty/year (some staff) fall in group `unknown`.
 | GET | `/admin/audit-logs?entityType=&entityId=&cursor=` | admin | Audit trail, newest first. |
 
 All admin routes return `403 FORBIDDEN` to non-admins. The first admins come from
-`ADMIN_BOOTSTRAP_CUNEX_IDS`; after that, admins grant each other here.
+`ADMIN_BOOTSTRAP_CUNEX_IDS` (logged as `user.grant_admin` with `data.source = "bootstrap"`);
+after that, admins grant each other here. Someone revoked here stays revoked even while still in
+that list; only another admin can grant it back.
 
 ## 9. Ops
 

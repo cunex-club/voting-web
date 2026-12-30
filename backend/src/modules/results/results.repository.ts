@@ -131,9 +131,10 @@ export class ResultsRepository {
   }
 
   /**
-   * Free-text answers for one question, ordered by ballot id. Ballot ids are
-   * random UUIDs, so the order says nothing about who answered when, and no
-   * id or time is returned with the text.
+   * Free-text answers for one question, in an order that is random but fixed
+   * per question. The same person's answers sit at unrelated positions in
+   * other questions, and neither the order nor the cursor says who answered
+   * or when.
    */
   async textAnswers(
     pollId: string,
@@ -141,21 +142,23 @@ export class ResultsRepository {
     after: string | undefined,
     limit: number,
   ) {
+    // Ballot ids are random UUIDs, so the hash can't be traced back to one.
+    const position = sql<string>`md5(ballot_id::text || element_id::text)`;
     let q = this.db
       .selectFrom('ballotTextAnswers')
-      .select(['ballotId', 'answer'])
+      .select(['answer', position.as('position')])
       .where('pollId', '=', pollId)
       .where('elementId', '=', elementId)
-      .orderBy('ballotId')
+      .orderBy('position')
       .limit(limit + 1);
-    if (after) q = q.where('ballotId', '>', after);
+    if (after) q = q.where(position, '>', after);
     const rows = await q.execute();
     const items = rows.slice(0, limit);
     return {
       items: items.map((r) => ({ text: r.answer })),
       nextCursor:
         rows.length > limit && items.length > 0
-          ? Buffer.from(items.at(-1)!.ballotId).toString('base64url')
+          ? Buffer.from(items.at(-1)!.position).toString('base64url')
           : null,
     };
   }

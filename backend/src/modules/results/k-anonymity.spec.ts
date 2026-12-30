@@ -31,9 +31,38 @@ describe('applyKAnonymity', () => {
     });
   });
 
-  it('hides "other" entirely when even the merge is below k', () => {
-    const out = applyKAnonymity([g('21', 10), g('22', 1), g('23', 2)], 5);
-    expect(out).toHaveLength(2);
-    expect(out[1]).toEqual({ group: 'other', hidden: true });
+  it('adds the smallest shown group when the merge is still below k', () => {
+    const groups = [g('21', 10), g('30', 6), g('22', 1), g('23', 2)];
+    const out = applyKAnonymity(groups, 5);
+    expect(out.map((o) => o.group)).toEqual(['21', 'other']);
+    expect(out[1]).toMatchObject({ total: 9 });
+  });
+
+  it('never lets totals minus the shown groups isolate fewer than k', () => {
+    for (const sizes of [
+      [10, 1],
+      [5, 4],
+      [9, 5, 5, 2, 1],
+      [6, 3],
+      [20, 4],
+    ]) {
+      const all = sizes.reduce((a, b) => a + b, 0);
+      const out = applyKAnonymity(
+        sizes.map((n, i) => g(String(i), n)),
+        5,
+      );
+      const shown = out.reduce(
+        (sum, o) =>
+          'hidden' in o || o.group === 'other' ? sum : sum + o.total,
+        0,
+      );
+      expect(all - shown === 0 || all - shown >= 5).toBe(true);
+    }
+  });
+
+  it('hides "other" when the whole poll is below k', () => {
+    expect(applyKAnonymity([g('22', 1), g('23', 2)], 5)).toEqual([
+      { group: 'other', hidden: true },
+    ]);
   });
 });

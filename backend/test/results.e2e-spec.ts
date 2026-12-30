@@ -107,19 +107,13 @@ describe('results', () => {
     });
   });
 
-  it('faculty breakdown hides groups smaller than k = 5', async () => {
+  it('faculty breakdown never isolates fewer than k = 5 people', async () => {
     const res = await owner.get(`/polls/${pollId}/results?breakdown=faculty`);
     expect(res.body.breakdown.minGroupSize).toBe(5);
+    // Arts (2) + Medicine (1) = 3 < 5. Showing Engineering (6) next to them
+    // would give those 3 away as total - 6, so everyone ends up in "other".
     expect(res.body.breakdown.groups).toEqual([
-      {
-        group: '21',
-        total: 6,
-        elements: [
-          { elementId: questionId, options: [{ optionId: optA, count: 6 }] },
-        ],
-      },
-      // Arts (2) + Medicine (1) = 3 < 5: no numbers at all
-      { group: 'other', hidden: true },
+      { group: 'other', total: 9, elements: [expect.anything()] },
     ]);
   });
 
@@ -151,6 +145,61 @@ describe('results', () => {
       (await owner.get(`/polls/${pollId}/results/text?elementId=${questionId}`))
         .status,
     ).toBe(404);
+  });
+
+  it('text answers of one person do not line up across questions', async () => {
+    const { body } = await owner.post('/polls').send({
+      title: 'สองข้อ',
+      closesAt: new Date(Date.now() + 86400_000).toISOString(),
+      elements: [
+        { type: 'text_question', title: 'ข้อ 1' },
+        { type: 'text_question', title: 'ข้อ 2' },
+      ],
+    });
+    const [q1, q2] = body.elements.map((e: { id: string }) => e.id);
+    const people = 40;
+    await db.query(
+      `WITH b AS (
+         INSERT INTO ballots (poll_id, voter_key)
+         SELECT $1, sha256(convert_to('line-up' || n, 'UTF8'))
+         FROM generate_series(1, $4::int) n RETURNING id
+       ), n AS (SELECT id, row_number() OVER ()::text AS who FROM b),
+       a AS (INSERT INTO ballot_text_answers (ballot_id, poll_id, element_id, answer)
+             SELECT id, $1, $2, who FROM n)
+       INSERT INTO ballot_text_answers (ballot_id, poll_id, element_id, answer)
+       SELECT id, $1, $3, who FROM n`,
+      [body.id, q1, q2, people],
+    );
+    const { rows } = await db.query(
+      'SELECT id FROM ballots WHERE poll_id = $1',
+      [body.id],
+    );
+    const ballotIds = new Set(rows.map((r) => r.id as string));
+
+    // One per page, the way someone would try to read ids out of the cursors.
+    const readAll = async (elementId: string) => {
+      const texts: string[] = [];
+      let cursor: string | null = null;
+      do {
+        const page = await owner.get(
+          `/polls/${body.id}/results/text?elementId=${elementId}&limit=1${cursor ? `&cursor=${cursor}` : ''}`,
+        );
+        texts.push(...page.body.items.map((i: { text: string }) => i.text));
+        cursor = page.body.nextCursor;
+        if (cursor) {
+          const decoded = Buffer.from(cursor, 'base64url').toString();
+          expect(ballotIds.has(decoded)).toBe(false);
+        }
+      } while (cursor);
+      return texts;
+    };
+    const [first, second] = [await readAll(q1), await readAll(q2)];
+    // nobody lost or repeated between pages
+    expect(new Set(first).size).toBe(people);
+    expect(new Set(second).size).toBe(people);
+    // By chance about 1 of 40 lands on the same position; all 40 did before.
+    const same = first.filter((who, i) => second[i] === who).length;
+    expect(same).toBeLessThan(10);
   });
 
   it('result display can only be set once the poll is open, by the owner', async () => {

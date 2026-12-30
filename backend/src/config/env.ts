@@ -18,9 +18,9 @@ const optionalUrl = z.preprocess(
 
 export const envSchema = z
   .object({
-    APP_ENV: z
-      .enum(['development', 'test', 'staging', 'production'])
-      .default('development'),
+    // No default: a deployment that forgets it must not start as "development",
+    // which turns on the test-account login and insecure cookies.
+    APP_ENV: z.enum(['development', 'test', 'staging', 'production']),
     PORT: z.coerce.number().int().positive().default(3000),
     APP_ORIGIN: z.url(),
     // Public base URL of this API; CUNEX callback links point here.
@@ -42,7 +42,8 @@ export const envSchema = z
     // k-anonymity: faculty/year groups with fewer ballots are merged into "other".
     RESULTS_MIN_GROUP_SIZE: z.coerce.number().int().min(1).default(5),
     // CUNEX userIds that become admin on login. Bootstraps the first admins;
-    // later admins are granted through the admin API.
+    // later admins are granted through the admin API. An admin removed there
+    // stays removed even while still listed here.
     ADMIN_BOOTSTRAP_CUNEX_IDS: csv,
 
     // queue = BullMQ jobs run by the worker process (default).

@@ -25,6 +25,7 @@ export const isApiError = (err: unknown, code?: string): err is ApiError =>
 // ข้อความไทยตาม code ของ backend (detail ของ backend เป็นภาษาอังกฤษไว้ debug ไม่แสดงผู้ใช้)
 const CODE_MESSAGES: Record<string, string> = {
     UNAUTHENTICATED: 'กรุณาเข้าสู่ระบบใหม่อีกครั้ง',
+    NO_PENDING_SWITCH: 'ลิงก์นี้หมดเวลาแล้ว กรุณาเปิดใหม่อีกครั้ง',
     FORBIDDEN: 'คุณไม่มีสิทธิ์ทำรายการนี้',
     NOT_ELIGIBLE: 'คุณไม่อยู่ในกลุ่มผู้ตอบของโพลนี้',
     RESULTS_HIDDEN: 'ยังดูผลโหวตของโพลนี้ไม่ได้',

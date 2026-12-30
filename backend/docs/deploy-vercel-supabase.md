@@ -30,7 +30,7 @@ New Project → import repo → **Root Directory = `backend`** (ไม่ต้�
 
 | env | ค่า |
 |---|---|
-| `APP_ENV` | `production` |
+| `APP_ENV` | `production` (ต้องตั้งเสมอ ไม่ตั้ง API จะไม่ยอมเริ่ม) |
 | `APP_ORIGIN` | URL ของเว็บ เช่น `https://cunex-poll.vercel.app` |
 | `API_PUBLIC_URL` | URL ของเว็บ (ตัวเดียวกับ `APP_ORIGIN` เพราะเว็บส่ง `/api/v1` ต่อมาให้) |
 | `LOG_LEVEL` | `info` |
@@ -49,7 +49,7 @@ New Project → import repo → **Root Directory = `backend`** (ไม่ต้�
 | `CUNEX_MODE` | `live` |
 | `CUNEX_GATEWAY_URL` | `https://culab-svc.azurewebsites.net/Service.svc` |
 | `CUNEX_CLIENT_ID` / `CUNEX_CLIENT_SECRET` | จากทีม CUNEX |
-| `ADMIN_BOOTSTRAP_CUNEX_IDS` | CUNEX userId ของแอดมินคนแรก |
+| `ADMIN_BOOTSTRAP_CUNEX_IDS` | CUNEX userId ของแอดมินคนแรก (คนที่ถูกถอดสิทธิ์แล้วจะไม่ได้คืนจากรายชื่อนี้) |
 
 สุ่มค่าลับ: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`
 

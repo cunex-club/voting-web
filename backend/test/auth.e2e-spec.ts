@@ -89,6 +89,80 @@ describe('CUNEX login (mock)', () => {
   });
 });
 
+describe('a login link for another account', () => {
+  const studentId = async (sid: string) =>
+    (await http().get('/api/v1/me').set('Cookie', sid)).body.studentId;
+  const openLink = (sid: string, mockUser: string) =>
+    http()
+      .get(
+        `/api/v1/auth/cunex/callback?token=mock_${mockUser}&returnTo=/polls/42`,
+      )
+      .set('Cookie', sid);
+
+  it('asks first and leaves the current session alone', async () => {
+    const sid = await loginAs('eng-2567');
+    const res = await openLink(sid, 'med-2566');
+    expect(res.headers.location).toBe(
+      `${APP_ORIGIN}/login/switch?returnTo=%2Fpolls%2F42`,
+    );
+    expect(cookie(res, 'sid')).toBeUndefined();
+    expect(await studentId(sid)).toBe('6730000121');
+
+    const waiting = await http()
+      .get('/api/v1/auth/switch')
+      .set('Cookie', cookie(res, 'pending_sid')!);
+    expect(waiting.body.studentId).toBe('6630000230');
+  });
+
+  it('confirming switches and ends both old sessions', async () => {
+    const sid = await loginAs('eng-2567');
+    const pending = cookie(await openLink(sid, 'med-2566'), 'pending_sid')!;
+    const cookies = `${sid}; ${pending}`;
+
+    const noOrigin = await http()
+      .post('/api/v1/auth/switch')
+      .set('Cookie', cookies);
+    expect(noOrigin.status).toBe(403);
+
+    const res = await http()
+      .post('/api/v1/auth/switch')
+      .set('Cookie', cookies)
+      .set('Origin', APP_ORIGIN);
+    expect(res.status).toBe(200);
+    expect(await studentId(cookie(res, 'sid')!)).toBe('6630000230');
+    for (const old of [sid, pending.replace('pending_sid', 'sid')]) {
+      expect((await http().get('/api/v1/me').set('Cookie', old)).status).toBe(
+        401,
+      );
+    }
+  });
+
+  it('cancelling keeps the account and forgets the other one', async () => {
+    const sid = await loginAs('eng-2567');
+    const pending = cookie(await openLink(sid, 'med-2566'), 'pending_sid')!;
+    const cookies = `${sid}; ${pending}`;
+    const res = await http()
+      .delete('/api/v1/auth/switch')
+      .set('Cookie', cookies)
+      .set('Origin', APP_ORIGIN);
+    expect(res.status).toBe(204);
+    expect(await studentId(sid)).toBe('6730000121');
+    const gone = await http()
+      .post('/api/v1/auth/switch')
+      .set('Cookie', cookies)
+      .set('Origin', APP_ORIGIN);
+    expect(gone.status).toBe(404);
+    expect(gone.body.code).toBe('NO_PENDING_SWITCH');
+  });
+
+  it('does not ask when the link is for the same account', async () => {
+    const sid = await loginAs('eng-2567');
+    const res = await openLink(sid, 'eng-2567');
+    expect(res.headers.location).toBe(`${APP_ORIGIN}/polls/42`);
+    expect(cookie(res, 'sid')).toBeDefined();
+  });
+});
+
 describe('sessions', () => {
   it('rejects requests without a session', async () => {
     const res = await http().get('/api/v1/me');

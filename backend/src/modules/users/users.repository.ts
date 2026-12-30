@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Selectable } from 'kysely';
+import type { Selectable, Transaction } from 'kysely';
 import { Database } from '../../infra/database/database.js';
-import type { Users } from '../../infra/database/db.js';
+import type { DB, Users } from '../../infra/database/db.js';
 import type { CunexProfile } from '../cunex/cunex.client.js';
 
 export type User = Selectable<Users>;
@@ -33,7 +33,8 @@ export class UsersRepository {
   /**
    * Creates or refreshes the user behind a CUNEX login. Faculty and entry year
    * come from CUNEX every time, so a student who changes faculty is updated.
-   * `grantAdmin` only ever promotes; it never removes an existing admin.
+   * `grantAdmin` only ever promotes; it never removes an existing admin, and
+   * never brings back one that another admin removed.
    */
   async upsertFromCunex(
     profile: CunexProfile,
@@ -86,10 +87,24 @@ export class UsersRepository {
       };
 
       if (identity) {
+        const user = await tx
+          .updateTable('users')
+          .set(fields)
+          .where('id', '=', identity.userId)
+          .returningAll()
+          .executeTakeFirstOrThrow();
+        if (
+          !grantAdmin ||
+          user.role === 'admin' ||
+          (await wasRevoked(tx, user.id))
+        ) {
+          return user;
+        }
+        await logBootstrapGrant(tx, user.id);
         return tx
           .updateTable('users')
-          .set(grantAdmin ? { ...fields, role: 'admin' } : fields)
-          .where('id', '=', identity.userId)
+          .set({ role: 'admin' })
+          .where('id', '=', user.id)
           .returningAll()
           .executeTakeFirstOrThrow();
       }
@@ -107,6 +122,7 @@ export class UsersRepository {
           providerSubject: profile.userId,
         })
         .execute();
+      if (grantAdmin) await logBootstrapGrant(tx, user.id);
       return user;
     });
   }
@@ -152,4 +168,30 @@ export class UsersRepository {
       providers: providers.map((p) => p.provider),
     };
   }
+}
+
+/** True once another admin has removed this user's admin role. */
+async function wasRevoked(tx: Transaction<DB>, userId: string) {
+  const row = await tx
+    .selectFrom('auditLogs')
+    .select('id')
+    .where('entityType', '=', 'user')
+    .where('entityId', '=', userId)
+    .where('action', '=', 'user.revoke_admin')
+    .limit(1)
+    .executeTakeFirst();
+  return row !== undefined;
+}
+
+function logBootstrapGrant(tx: Transaction<DB>, userId: string) {
+  return tx
+    .insertInto('auditLogs')
+    .values({
+      actorId: null,
+      action: 'user.grant_admin',
+      entityType: 'user',
+      entityId: userId,
+      data: JSON.stringify({ source: 'bootstrap' }),
+    })
+    .execute();
 }

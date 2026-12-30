@@ -18,18 +18,15 @@ export type GroupView =
 
 /**
  * Groups with fewer than `k` ballots are merged into "other", so a small
- * faculty or year can't be read off individually. If "other" is itself still
- * smaller than k, it is reported as hidden with no numbers at all.
+ * faculty or year can't be read off individually. While "other" is itself
+ * smaller than k, the smallest shown group joins it: the poll's totals are
+ * public to the reader, so totals minus the shown groups would give away
+ * whatever "other" leaves out. With nothing left to join, "other" is reported
+ * as hidden with no numbers at all.
  */
 export function applyKAnonymity(groups: GroupCounts[], k: number): GroupView[] {
-  const shown: GroupView[] = [];
   const other: GroupCounts = { group: 'other', total: 0, counts: new Map() };
-
-  for (const g of groups) {
-    if (g.total >= k && g.group !== 'other') {
-      shown.push(toView(g));
-      continue;
-    }
+  const merge = (g: GroupCounts) => {
     other.total += g.total;
     for (const [elementId, options] of g.counts) {
       const into = other.counts.get(elementId) ?? new Map<string, number>();
@@ -38,8 +35,21 @@ export function applyKAnonymity(groups: GroupCounts[], k: number): GroupView[] {
       }
       other.counts.set(elementId, into);
     }
+  };
+
+  const big: GroupCounts[] = [];
+  for (const g of groups) {
+    if (g.total >= k && g.group !== 'other') big.push(g);
+    else merge(g);
+  }
+  // One is always enough: every group in `big` has at least k ballots.
+  if (other.total > 0 && other.total < k && big.length > 0) {
+    const smallest = big.reduce((a, b) => (b.total <= a.total ? b : a));
+    big.splice(big.indexOf(smallest), 1);
+    merge(smallest);
   }
 
+  const shown: GroupView[] = big.map(toView);
   if (other.total > 0) {
     shown.push(
       other.total >= k ? toView(other) : { group: 'other', hidden: true },
