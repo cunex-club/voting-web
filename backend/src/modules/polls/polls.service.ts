@@ -19,6 +19,7 @@ import {
   invalidOpensAt,
   pollLocked as locked,
   pollNotFound as notFound,
+  versionConflict,
 } from './poll-errors.js';
 import { PollJobs } from './poll-jobs.js';
 import type { PollDraftInput } from './poll-draft.schema.js';
@@ -69,12 +70,7 @@ export class PollsService {
     // The guarded update matched nothing: work out which guard failed.
     const { poll } = await this.owned(user, id);
     if (!EDITABLE.includes(poll.status)) throw locked(poll.status);
-    throw new AppError(
-      'VERSION_CONFLICT',
-      HttpStatus.PRECONDITION_FAILED,
-      'The poll was changed since you loaded it',
-      { currentVersion: poll.version },
-    );
+    throw versionConflict(poll.version);
   }
 
   async get(user: User, id: string) {
@@ -161,6 +157,9 @@ export class PollsService {
         submittedAt: new Date(),
       },
       'poll.submit',
+      // Everything above was decided from this version. A save that landed
+      // meanwhile (e.g. audience → chula) must not slip past review.
+      agg.poll.version,
     );
     return this.get(user, id);
   }
@@ -336,14 +335,24 @@ export class PollsService {
     from: PollStatus[],
     set: Parameters<PollsRepository['transition']>[2],
     action: string,
+    expectedVersion?: number,
   ) {
-    // Lost a race with another request that changed the status first.
-    if (
-      !(await this.repo.transition(id, from, set, user.id, action, user.id))
-    ) {
-      const { poll } = await this.owned(user, id);
-      throw locked(poll.status);
+    const moved = await this.repo.transition(
+      id,
+      from,
+      set,
+      user.id,
+      action,
+      user.id,
+      expectedVersion,
+    );
+    if (moved) return;
+    // Lost a race with another request that changed the poll first.
+    const { poll } = await this.owned(user, id);
+    if (expectedVersion !== undefined && from.includes(poll.status)) {
+      throw versionConflict(poll.version);
     }
+    throw locked(poll.status);
   }
 
   private async myBallots(user: User, polls: PollRow[]): Promise<MyBallot[]> {

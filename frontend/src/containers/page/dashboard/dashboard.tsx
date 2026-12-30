@@ -53,6 +53,19 @@ export async function PollDashboardPage({ slug, view = 'owner' }: { slug: string
                 {view === 'admin' && <p className='text-sm text-ink-500'>มุมมองผู้ดูแลระบบ{poll.isOwner ? ' · โพลของคุณเอง' : ''}</p>}
             </header>
 
+            {/* ผู้ตอบเห็นรูปปกและคำอธิบายที่หน้าแรกของโพล แอดมินต้องเห็นก่อนอนุมัติด้วย */}
+            {poll.coverImageUrl && (
+                // โดเมนรูปมาจาก S3 ที่ตั้งค่าได้ จึงใช้ img ธรรมดา
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={poll.coverImageUrl} alt='รูปปกโพล' className='aspect-video w-full rounded-2xl bg-inner-bg object-cover' />
+            )}
+            {poll.description && (
+                <section aria-label='คำอธิบายโพล'>
+                    <h2 className='text-sm text-ink-500'>รายละเอียด</h2>
+                    <p className='pl-2 text-base break-words whitespace-pre-line'>{poll.description}</p>
+                </section>
+            )}
+
             <PollMetaInfo poll={poll} faculties={faculties} />
 
             {poll.reviews && poll.reviews.length > 0 && (

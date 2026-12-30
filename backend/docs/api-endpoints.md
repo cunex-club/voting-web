@@ -125,6 +125,7 @@ Notes:
 - Element and option ids are regenerated on every `PUT` (drafts have no ballots yet); don't cache them across saves.
 - `422 UNKNOWN_FACULTY` (`facultyCodes`) when an audience rule names a faculty not in `GET /faculties`.
 - `422 INVALID_IMAGE_URL` (`problems`) when an image URL is not from `POST /images/uploads`.
+- `submit` returns `412 VERSION_CONFLICT` if the draft was saved again while it was being checked; submit again.
 - Wrong status for the action → `409 POLL_LOCKED` with `pollStatus`.
 
 **Why one `PUT` for the whole draft, not per-element CRUD:** the editor is a single form saved with "บันทึกฉบับร่าง". Reorder ("swipe"), add and remove all happen client-side, and one transactional replace avoids partially saved drafts and position conflicts. Drafts are small (tens of elements).

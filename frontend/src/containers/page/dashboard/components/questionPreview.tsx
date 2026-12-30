@@ -60,18 +60,31 @@ export function QuestionPreview({ elements }: { elements: Element[] }) {
                                 ) : (
                                     <ul className='flex flex-col gap-2'>
                                         {data.options.map((o) => (
-                                            <li key={o.id} className='flex items-center gap-2'>
+                                            <li key={o.id} className='flex items-start gap-2'>
                                                 {/* วงกลม = เลือกได้ข้อเดียว, สี่เหลี่ยม = เลือกได้หลายข้อ */}
                                                 <span
                                                     aria-hidden
-                                                    className={cn('size-4 shrink-0 border-2 border-ink-400', data.type === 'checkbox' ? 'rounded-sm' : 'rounded-full')}
+                                                    className={cn('mt-1 size-4 shrink-0 border-2 border-ink-400', data.type === 'checkbox' ? 'rounded-sm' : 'rounded-full')}
                                                 />
                                                 {o.imageUrl && (
                                                     // รูปมาจาก storage ของ backend (โดเมนเปลี่ยนตามที่ตั้ง) จึงใช้ img ธรรมดาแทน next/image
-                                                    // eslint-disable-next-line @next/next/no-img-element
-                                                    <img src={o.imageUrl} alt={o.imageAlt ?? ''} loading='lazy' className='size-12 shrink-0 rounded-md object-cover' />
+                                                    // รูปย่อถูกครอป กดเปิดรูปเต็มได้
+                                                    <a href={o.imageUrl} target='_blank' rel='noreferrer' aria-label={`เปิดรูปเต็มของ ${o.label || 'ตัวเลือก'}`} className='shrink-0 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50'>
+                                                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                                                        <img src={o.imageUrl} alt={o.imageAlt ?? ''} loading='lazy' className='size-12 rounded-md object-cover' />
+                                                    </a>
                                                 )}
-                                                <span className='min-w-0 break-words'>{o.label || 'ไม่มีชื่อตัวเลือก'}</span>
+                                                <div className='min-w-0 flex-1 break-words'>
+                                                    {o.label || 'ไม่มีชื่อตัวเลือก'}
+                                                    {/* ผู้ตอบเห็นส่วนนี้ใน popup ตอนกดตัวเลือก ที่นี่กางให้อ่านเลย จะได้ไม่พลาดตอนพิจารณา */}
+                                                    {o.info && (o.info.title || o.info.body) && (
+                                                        <div className='mt-1 rounded-lg bg-inner-bg px-3 py-2 text-sm'>
+                                                            <span className='text-ink-500'>รายละเอียดตัวเลือก</span>
+                                                            {o.info.title && <p className='font-bold'>{o.info.title}</p>}
+                                                            {o.info.body && <p className='whitespace-pre-line'>{o.info.body}</p>}
+                                                        </div>
+                                                    )}
+                                                </div>
                                             </li>
                                         ))}
                                     </ul>

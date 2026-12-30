@@ -207,6 +207,8 @@ export class PollsRepository {
     actorId: string,
     action: string,
     ownerId?: string,
+    /** Only move the poll if its content is still this version. */
+    expectedVersion?: number,
   ): Promise<boolean> {
     return this.db.transaction().execute(async (tx) => {
       let q = tx
@@ -216,6 +218,9 @@ export class PollsRepository {
         .where('status', 'in', from)
         .where('deletedAt', 'is', null);
       if (ownerId) q = q.where('ownerId', '=', ownerId);
+      if (expectedVersion !== undefined) {
+        q = q.where('version', '=', expectedVersion);
+      }
       const res = await q.executeTakeFirst();
       if (res.numUpdatedRows === 0n) return false;
 

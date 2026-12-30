@@ -1,5 +1,6 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type pg from 'pg';
+import { ImagesService } from '../src/modules/images/images.service.js';
 import { as, createTestApp, loginAs } from './e2e-env.js';
 
 // 1×1 transparent PNG
@@ -115,6 +116,40 @@ describe('images in a poll', () => {
 
     const submit = await me.post(`/polls/${body.id}/submit`);
     expect(submit.status).toBe(200);
+  });
+
+  it('a save during submit cannot slip a Chula-wide poll past review', async () => {
+    const s = await slot('image/png', PNG.length);
+    await put(s, PNG);
+    const draft = {
+      ...draftWith(s.publicUrl),
+      audience: { type: 'public' },
+    };
+    const { body } = await me.post('/polls').send(draft);
+
+    // The image check is the slow step: save the wider audience during it.
+    const images = app.get(ImagesService, { strict: false });
+    const check = images.check.bind(images);
+    let saved = false;
+    const spy = vi.spyOn(images, 'check').mockImplementation(async (url) => {
+      if (!saved) {
+        saved = true;
+        const put = await me
+          .put(`/polls/${body.id}`)
+          .set('If-Match', String(body.version))
+          .send({ ...draft, audience: { type: 'chula' } });
+        expect(put.status).toBe(200);
+      }
+      return check(url);
+    });
+    const raced = await me.post(`/polls/${body.id}/submit`);
+    spy.mockRestore();
+    expect(raced.status).toBe(412);
+    expect(raced.body.code).toBe('VERSION_CONFLICT');
+    expect((await me.get(`/polls/${body.id}`)).body.status).toBe('draft');
+
+    const again = await me.post(`/polls/${body.id}/submit`);
+    expect(again.body.status).toBe('pending_review');
   });
 
   it('submit catches a slot that was never uploaded, or a fake image', async () => {

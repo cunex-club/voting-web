@@ -351,6 +351,16 @@ function toGroups(grouped: Awaited<ReturnType<ResultsRepository['byGroup']>>) {
 
 type ResponsesPage = Awaited<ReturnType<ResultsRepository['responses']>>;
 
+function groupBy<T>(rows: T[], keyOf: (row: T) => string) {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const group = groups.get(keyOf(row));
+    if (group) group.push(row);
+    else groups.set(keyOf(row), [row]);
+  }
+  return groups;
+}
+
 /** Ballots with their answers in question order (choices in option order). */
 function toResponses(agg: PollAggregate, page: ResponsesPage) {
   const position = new Map(
@@ -360,23 +370,24 @@ function toResponses(agg: PollAggregate, page: ResponsesPage) {
     ]),
   );
   const at = (id: string) => position.get(id) ?? 0;
+  // Grouped once: scanning every answer for every ballot blocks the event loop
+  // on big exports.
+  const choicesOf = groupBy(page.choices, (c) => c.ballotId);
+  const textsOf = groupBy(page.texts, (t) => t.ballotId);
   return page.ballots.map((b) => {
-    const chosen = new Map<string, string[]>();
-    for (const c of page.choices) {
-      if (c.ballotId !== b.id) continue;
-      chosen.set(c.elementId, [...(chosen.get(c.elementId) ?? []), c.optionId]);
-    }
+    const chosen = groupBy(choicesOf.get(b.id) ?? [], (c) => c.elementId);
     const answers: (
       | { elementId: string; optionIds: string[] }
       | { elementId: string; text: string }
     )[] = [
-      ...[...chosen].map(([elementId, optionIds]) => ({
+      ...[...chosen].map(([elementId, choices]) => ({
         elementId,
-        optionIds: optionIds.sort((x, y) => at(x) - at(y)),
+        optionIds: choices.map((c) => c.optionId).sort((x, y) => at(x) - at(y)),
       })),
-      ...page.texts
-        .filter((t) => t.ballotId === b.id)
-        .map((t) => ({ elementId: t.elementId, text: t.answer })),
+      ...(textsOf.get(b.id) ?? []).map((t) => ({
+        elementId: t.elementId,
+        text: t.answer,
+      })),
     ];
     return {
       code: b.respondentCode,

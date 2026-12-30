@@ -11,6 +11,15 @@ export const pollLocked = (status: PollStatus) =>
     pollStatus: status,
   });
 
+/** The content was saved again after the version this request worked from. */
+export const versionConflict = (currentVersion: number) =>
+  new AppError(
+    'VERSION_CONFLICT',
+    HttpStatus.PRECONDITION_FAILED,
+    'The poll was changed since you loaded it',
+    { currentVersion },
+  );
+
 /** Opening a poll whose own deadline already went by helps nobody. */
 export const closesAtPassed = () =>
   new AppError(

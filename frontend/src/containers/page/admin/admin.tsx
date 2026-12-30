@@ -1,4 +1,5 @@
 import { AdminHeading } from "@/containers/page/admin/components/index"
+import { LoadMore } from "@/containers/page/admin/components/loadMore"
 import { ReviewActions } from "@/containers/page/admin/components/reviewActions"
 import { AdminTabs } from '@/containers/widgets/tabs'
 import { PollSearch } from '@/components/common/search'
@@ -20,42 +21,53 @@ const ADMIN_TAB_EMPTY: Record<string, PollGridEmpty> = {
     deny: { title: 'ยังไม่มีโพลที่ถูกปฏิเสธ', description: 'โพลที่กดปฏิเสธแล้วจะย้ายมาอยู่ที่นี่' },
 }
 
-const MAX_PAGES = 10
+const PAGE_SIZE = 100
 
-// คิวรออนุมัติเรียงส่งก่อนได้ก่อน (backend เรียงให้เมื่อขอ status=pending_review) ที่เหลือใหม่สุดก่อน
-async function loadAdminPolls() {
+// โหลดทีละสถานะ เพราะ API รับสถานะเดียวต่อครั้ง (ไม่ส่ง = pending_review เท่านั้น)
+async function loadByStatus(status: PollStatus, pages: number) {
     const api = await getServerApi()
-    const all = async (status?: PollStatus) => {
-        const items: PollSummary[] = []
-        let cursor: string | null = null
-        for (let i = 0; i < MAX_PAGES; i++) {
-            const page = await api.admin.polls({ status, cursor, limit: 100 })
-            items.push(...page.items)
-            cursor = page.nextCursor
-            if (!cursor) break
-        }
-        return items
+    const items: PollSummary[] = []
+    let cursor: string | null = null
+    for (let i = 0; i < pages; i++) {
+        const page = await api.admin.polls({ status, cursor, limit: PAGE_SIZE })
+        items.push(...page.items)
+        cursor = page.nextCursor
+        if (!cursor) break
     }
-    const [pending, everything] = await Promise.all([all('pending_review'), all()])
-    return [...pending, ...everything.filter((p) => p.status !== 'pending_review')]
+    return { items, hasMore: cursor !== null }
 }
 
-export async function AdminPage() {
-    const polls = await loadOrNotFound(loadAdminPolls, '/admin')
+// รออนุมัติเรียงส่งก่อนได้ก่อน (backend เรียงให้) แท็บอื่นใหม่สุดก่อน
+async function loadTab(tab: string, pages: number) {
+    const lists = await Promise.all(ADMIN_TAB_STATUSES[tab].map((status) => loadByStatus(status, pages)))
+    const polls = lists.flatMap((l) => l.items)
+    if (tab !== 'waiting') polls.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    return { polls, hasMore: lists.some((l) => l.hasMore) }
+}
+
+// จำนวนหน้าที่โหลดอยู่ใน URL (?pages=) ปฏิเสธโพลแล้ว refresh หรือย้อนกลับมาจึงได้รายการเท่าเดิม
+export async function AdminPage({ searchParams }: { searchParams: Promise<{ pages?: string | string[] }> }) {
+    const pages = Math.max(1, Math.floor(Number((await searchParams).pages)) || 1)
+    const [waiting, accept, deny] = await loadOrNotFound(
+        () => Promise.all([loadTab('waiting', pages), loadTab('accept', pages), loadTab('deny', pages)]), '/admin')
+    const tabs: Record<string, typeof waiting> = { waiting, accept, deny }
 
     return (
         <div className="flex flex-col gap-4">
             <AdminHeading />
-            <PollSearch polls={polls} linkTarget='admin' />
+            <PollSearch polls={Object.values(tabs).flatMap((t) => t.polls)} linkTarget='admin' />
             <AdminTabs
                 renderPanel={(tab) => (
-                    <PollGrid
-                        polls={polls.filter((poll) => ADMIN_TAB_STATUSES[tab]?.includes(poll.status))}
-                        // ปุ่มพิจารณาโพลแสดงเฉพาะแท็บรออนุมัติ
-                        renderAction={tab === 'waiting' ? (poll) => <ReviewActions pollId={poll.id} /> : undefined}
-                        linkTo={adminPollHref}
-                        empty={ADMIN_TAB_EMPTY[tab]}
-                    />
+                    <div className='flex flex-col gap-4'>
+                        <PollGrid
+                            polls={tabs[tab].polls}
+                            // ปุ่มพิจารณาโพลแสดงเฉพาะแท็บรออนุมัติ
+                            renderAction={tab === 'waiting' ? (poll) => <ReviewActions pollId={poll.id} /> : undefined}
+                            linkTo={adminPollHref}
+                            empty={ADMIN_TAB_EMPTY[tab]}
+                        />
+                        {tabs[tab].hasMore && <LoadMore shown={tabs[tab].polls.length} nextPages={pages + 1} />}
+                    </div>
                 )}
             />
         </div>
