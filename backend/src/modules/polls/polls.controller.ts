@@ -16,6 +16,7 @@ import {
 import { z } from 'zod';
 import { pageLimit } from '../../common/pagination.js';
 import { AppError } from '../../common/errors.js';
+import { RateLimiter } from '../../common/rate-limiter.js';
 import { CurrentUser, Public } from '../auth/auth.decorators.js';
 import type { User } from '../users/users.repository.js';
 import { type PollDraftInput, pollDraftSchema } from './poll-draft.schema.js';
@@ -60,7 +61,10 @@ const publishBody = z
 
 @Controller()
 export class PollsController {
-  constructor(private readonly polls: PollsService) {}
+  constructor(
+    private readonly polls: PollsService,
+    private readonly limiter: RateLimiter,
+  ) {}
 
   // Reference data; the public poll intro card needs the names too.
   // Same for everyone and rarely changes: the CDN keeps it for an hour, so
@@ -92,10 +96,12 @@ export class PollsController {
   }
 
   @Post('polls')
-  create(
+  async create(
     @CurrentUser() user: User,
     @Body({ schema: pollDraftSchema }) draft: PollDraftInput,
   ) {
+    await this.limiter.hit(`poll-create:${user.id}`, 10, 60);
+    await this.limiter.hit(`poll-create-day:${user.id}`, 50, 24 * 60 * 60);
     return this.polls.create(user, draft);
   }
 
@@ -122,12 +128,13 @@ export class PollsController {
 
   /** Saves the whole draft ("บันทึกฉบับร่าง"). Needs If-Match: <version>. */
   @Put('polls/:id')
-  replace(
+  async replace(
     @CurrentUser() user: User,
     @Param('id', { schema: pollId }) id: string,
     @Headers('if-match') ifMatch: string | undefined,
     @Body({ schema: pollDraftSchema }) draft: PollDraftInput,
   ) {
+    await this.limiter.hit(`poll-save:${user.id}`, 30, 60);
     return this.polls.replace(user, id, parseIfMatch(ifMatch), draft);
   }
 
@@ -142,10 +149,12 @@ export class PollsController {
 
   @Post('polls/:id/submit')
   @HttpCode(HttpStatus.OK)
-  submit(
+  async submit(
     @CurrentUser() user: User,
     @Param('id', { schema: pollId }) id: string,
   ) {
+    // Checks every image of the poll in storage.
+    await this.limiter.hit(`poll-submit:${user.id}`, 10, 60);
     return this.polls.submit(user, id);
   }
 

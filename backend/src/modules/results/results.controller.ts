@@ -2,6 +2,7 @@ import { Controller, Get, Headers, Param, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { pageLimit } from '../../common/pagination.js';
+import { RateLimiter } from '../../common/rate-limiter.js';
 import { CurrentUser } from '../auth/auth.decorators.js';
 import type { User } from '../users/users.repository.js';
 import { ResultsService } from './results.service.js';
@@ -22,7 +23,10 @@ const textQuery = z.object({
 
 @Controller('polls/:id/results')
 export class ResultsController {
-  constructor(private readonly results: ResultsService) {}
+  constructor(
+    private readonly results: ResultsService,
+    private readonly limiter: RateLimiter,
+  ) {}
 
   /** Polled every few seconds by the results screen; answers 304 when unchanged. */
   @Get()
@@ -59,6 +63,8 @@ export class ResultsController {
     @Param('id', { schema: pollId }) id: string,
     @Res() res: Response,
   ) {
+    // Reads every answer of the poll.
+    await this.limiter.hit(`csv:${user.id}`, 10, 60);
     const csv = await this.results.responsesCsv(user, id);
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader(

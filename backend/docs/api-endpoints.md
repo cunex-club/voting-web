@@ -12,7 +12,8 @@ Base path: `/api/v1` · JSON in/out · times are ISO-8601 UTC.
 | Pagination | Cursor based: `?limit=20&cursor=<opaque>` → `{ items, nextCursor }`. A `limit` above the endpoint's maximum (50 for `/polls`, `/me/polls`; 100 for admin lists and text answers) is clamped, not rejected. |
 | Optional fields | In request bodies, `null` and a missing key both mean "not set". |
 | Concurrency | Draft saves send `If-Match: <version>`; stale versions return `412 VERSION_CONFLICT`. |
-| Rate limits | Per user in Redis: ballots 20/min, image uploads 30/min. `429` with `Retry-After`. |
+| Rate limits | Per user in Redis: ballots 20/min, image uploads 30/min, new polls 10/min and 50/day, draft saves 30/min, poll submits 10/min, CSV exports 10/min, CUNEX logins 10 per 5 min. `429` with `Retry-After` (login redirects instead). Never per IP: the API may see the web proxy's address, and a campus can share one. If Redis is down, requests pass uncounted. |
+| Security headers | Every response: `Content-Security-Policy: default-src 'none'; …`, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`. |
 | Visibility | A poll that the caller may not see returns `404` (not `403`), so poll ids can't be probed. |
 
 Roles: **anon** (no session) · **user** (any login) · **verified** (logged in via CUNEX at least once) · **owner** (created the poll) · **admin**.
@@ -35,7 +36,7 @@ Roles: **anon** (no session) · **user** (any login) · **verified** (logged in 
 `returnTo` must be a relative path (`/polls/…`); anything else falls back to `/`.
 
 Login is **CUNEX only** (no Google, no email/OTP). CUNEX callback errors
-redirect to `<app>/login?error=token_expired|cunex_unavailable`.
+redirect to `<app>/login?error=token_expired|cunex_unavailable|too_many_logins`.
 
 ```jsonc
 // Me

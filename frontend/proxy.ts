@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
+import { contentSecurityPolicy } from "@/lib/csp"
 
 // กันหน้าที่ต้องล็อกอิน: ไม่มี cookie session (sid) ให้ไปหน้า login พร้อม returnTo
 // ตรวจแค่ว่ามี cookie ความถูกต้องของ session และสิทธิ์ (เช่นแอดมิน) ตรวจที่ backend ทุก request อยู่แล้ว
@@ -28,13 +29,23 @@ function cunexCallback(request: NextRequest) {
     return NextResponse.redirect(callback)
 }
 
+// แสดงหน้าตามปกติพร้อม CSP: ใส่ใน request ด้วย เพราะ Next.js อ่าน nonce จากตรงนั้นไปติดให้สคริปต์ของตัวเอง
+function page(request: NextRequest) {
+    const csp = contentSecurityPolicy(btoa(crypto.randomUUID()))
+    const headers = new Headers(request.headers)
+    headers.set('Content-Security-Policy', csp)
+    const response = NextResponse.next({ request: { headers } })
+    response.headers.set('Content-Security-Policy', csp)
+    return response
+}
+
 export function proxy(request: NextRequest) {
     const { pathname, search } = request.nextUrl
     if (pathname.startsWith('/api/')) return
     const viaCunex = cunexCallback(request)
     if (viaCunex) return viaCunex
-    if (PUBLIC_PATHS.includes(pathname) || POLL_INTRO.test(pathname)) return
-    if (request.cookies.has('sid')) return
+    if (PUBLIC_PATHS.includes(pathname) || POLL_INTRO.test(pathname)) return page(request)
+    if (request.cookies.has('sid')) return page(request)
     const login = new URL('/login', request.url)
     login.searchParams.set('returnTo', pathname + search)
     return NextResponse.redirect(login)
