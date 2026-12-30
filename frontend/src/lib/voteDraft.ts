@@ -4,7 +4,8 @@ import type { Answer, BallotDraft } from '@/api/types'
 // backend ไม่เก็บคำตอบที่ยังไม่ส่ง เพื่อไม่ให้มีร่องรอยว่าใครกำลังตอบอะไร
 // ใช้ได้เฉพาะฝั่ง client · localStorage อาจใช้ไม่ได้ (โหมดส่วนตัว / ถูกบล็อก) จึงครอบ try ทุกครั้ง
 
-const key = (pollId: string) => `vote-draft:v1:${pollId}`
+const PREFIX = 'vote-draft:'
+const key = (pollId: string) => `${PREFIX}v1:${pollId}`
 
 export function readDraft(pollId: string): BallotDraft | null {
     try {
@@ -32,5 +33,16 @@ export function clearDraft(pollId: string) {
         localStorage.removeItem(key(pollId))
     } catch {
         // ไม่มีอะไรต้องทำ
+    }
+}
+
+// ล้างฉบับร่างของทุกโพลในเครื่องนี้ (ดู src/lib/localData.ts)
+export function clearAllDrafts() {
+    try {
+        for (const k of Object.keys(localStorage)) {
+            if (k.startsWith(PREFIX)) localStorage.removeItem(k)
+        }
+    } catch {
+        // localStorage ใช้ไม่ได้ ก็ไม่มีฉบับร่างให้ล้าง
     }
 }

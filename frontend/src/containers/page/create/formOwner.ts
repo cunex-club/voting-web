@@ -25,6 +25,15 @@ function stashNewPoll() {
     }
 }
 
+// ดู src/lib/localData.ts
+export function clearStash() {
+    try {
+        localStorage.removeItem(STASH_KEY)
+    } catch {
+        // localStorage ใช้ไม่ได้ ก็ไม่มีโพลที่พักไว้ให้ล้าง
+    }
+}
+
 function takeStash(): Stash | null {
     try {
         const raw = localStorage.getItem(STASH_KEY)

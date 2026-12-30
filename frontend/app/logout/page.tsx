@@ -3,17 +3,15 @@ import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
 import { api } from '@/api'
-import { useVoteFlowStore } from '@/store/voteFlowStore'
-import { resetCreateForm } from '@/containers/page/create/draftActions'
+import { releaseLocalData } from '@/lib/localData'
 
-// ออกจากระบบ (POST /auth/logout) แล้วล้างข้อมูลในเครื่องของบัญชีนี้ (ร่างโพล/คำตอบที่ค้างในหน่วยความจำ) ก่อนไปหน้า login
+// ออกจากระบบ (POST /auth/logout) แล้วล้างข้อมูลในเครื่องของบัญชีนี้ (ดู src/lib/localData.ts) ก่อนไปหน้า login
 // เป็นหน้าแยกเพื่อให้ dialog "ออกจากหน้าสร้างโพล" ดักก่อนได้เหมือนลิงก์อื่น
 export default function LogoutPage() {
     const router = useRouter()
     useEffect(() => {
         api.auth.logout().catch(() => {}).finally(() => {
-            resetCreateForm()
-            useVoteFlowStore.getState().reset()
+            releaseLocalData()
             router.replace('/login')
             router.refresh()
         })

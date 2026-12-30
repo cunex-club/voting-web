@@ -101,6 +101,9 @@ export function VoteStep({ poll, pageIndex }: { poll: VoterPoll; pageIndex: numb
             router.refresh()
         } catch (err) {
             if (isApiError(err, 'POLL_CLOSED') || isApiError(err, 'ALREADY_VOTED') || isApiError(err, 'NOT_ELIGIBLE')) {
+                // ส่งไม่ได้อีกแล้ว ไม่ต้องเก็บคำตอบค้างไว้ในเครื่อง
+                clearDraft(poll.id)
+                useVoteFlowStore.getState().reset()
                 toast.error(errorMessage(err))
                 router.replace(`/${poll.id}`)
                 router.refresh()
